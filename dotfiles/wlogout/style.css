@@ -10,9 +10,9 @@ window {
 }
 
 button {
-    color:               #dee4df;
+    color:               #f1dfdb;
     background-color:    alpha(black, 0.3);
-    border:              1px solid #89938d;
+    border:              1px solid #a08c89;
     border-radius:       16px;
     background-repeat:   no-repeat;
     background-position: center 35%;
@@ -26,14 +26,14 @@ button {
 }
 
 button:hover {
-    background-color: #8ad6b7;
-    border-color:     #8ad6b7;
-    color:            #003828;
+    background-color: #ffb4a7;
+    border-color:     #ffb4a7;
+    color:            #561e15;
 }
 
 button:active {
-    background-color: #b3ccbf;
-    color:            #1e352c;
+    background-color: #e7bdb5;
+    color:            #442a25;
 }
 
 #lock     { background-image: url("/usr/share/wlogout/icons/lock.png");     }
