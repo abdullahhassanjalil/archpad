@@ -42,13 +42,22 @@ post_hook   = "hyprctl reload || true"
 [templates.nvim_colors]
 input_path  = "~/.config/matugen/templates/nvim-colors.lua"
 output_path = "~/.config/nvim/lua/themes/matugen_colors.lua"
-post_hook   = "nvim --headless -c 'colorscheme matugen' -c 'qa' 2>/dev/null || true"
+# No hook: open Neovim windows reload when they get focus (core/autocmds.lua)
 
 [templates.sddm_theme]
 input_path  = "~/.config/matugen/templates/sddm-theme.conf"
 output_path = "~/.config/matugen/sddm-theme-generated.conf"
-post_hook   = "sudo /usr/local/bin/sddm-set-wallpaper-theme 2>/dev/null || true"
+# No hook: wallpaper.sh copies this to SDDM with sddm-set-wallpaper
+
 [templates.wlogout_style]
 input_path  = "~/.config/matugen/templates/wlogout-style.css"
 output_path = "~/.config/wlogout/style.css"
 
+[templates.dunst_colors]
+input_path  = "~/.config/matugen/templates/dunst-colors.conf"
+output_path = "~/.config/dunst/dunstrc.d/90-matugen.conf"
+post_hook   = "dunstctl reload 2>/dev/null || { pkill -x dunst; (setsid dunst >/dev/null 2>&1 &); }"
+
+[templates.hyprlock_colors]
+input_path  = "~/.config/matugen/templates/hyprlock-colors.conf"
+output_path = "~/.config/hypr/hyprlock-colors.conf"

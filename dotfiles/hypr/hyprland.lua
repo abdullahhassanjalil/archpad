@@ -31,29 +31,11 @@ local mainMod     = "SUPER"
 --  MONITOR
 -- ============================================================
 
--- Right external Dell (leftmost)
-hl.monitor({
-    output   = "DP-7",
-    mode     = "1920x1080@60.00Hz",
-    position = "0x0",
-    scale    = 1.00,
-})
-
--- Left external Dell (middle)
-hl.monitor({
-    output   = "DP-5",
-    mode     = "1920x1080@60.00Hz",
-    position = "1920x0",
-    scale    = 1.00,
-})
-
--- Laptop screen (rightmost)
-hl.monitor({
-    output   = "eDP-1",
-    mode     = "2560x1440@60.00Hz",
-    position = "3840x0",
-    scale    = 1.60,
-})
+-- Monitor layout differs per machine: it lives in ~/.config/hypr/host.lua
+-- (repo: dotfiles/hosts/<hostname>/hypr/host.lua).
+if not pcall(require, "host") then
+    hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+end
 
 -- ============================================================
 --  ENVIRONMENT VARIABLES
@@ -70,9 +52,15 @@ hl.env("XDG_SESSION_DESKTOP",  "Hyprland")
 hl.env("XCURSOR_SIZE",         "24")
 hl.env("XCURSOR_THEME",        "Adwaita")
 hl.env("HYPRCURSOR_SIZE",      "24")
-hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
-hl.env("WLR_NO_HARDWARE_CURSORS",   "1")
-hl.env("NVD_BACKEND",               "direct")
+
+-- Only when the NVIDIA driver is actually loaded: these break
+-- OpenGL apps on Intel and AMD.
+local nvidia = io.open("/proc/driver/nvidia/version")
+if nvidia then
+    nvidia:close()
+    hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
+    hl.env("NVD_BACKEND",               "direct")
+end
 
 -- ============================================================
 --  AUTOSTART
@@ -80,8 +68,7 @@ hl.env("NVD_BACKEND",               "direct")
 
 hl.on("hyprland.start", function()
     hl.exec_cmd("waybar")
-    hl.exec_cmd("swww-daemon")
-    hl.exec_cmd("sleep 1 && ~/.config/hypr/wallpaper.sh")
+    hl.exec_cmd("~/.config/hypr/wallpaper.sh --restore")  -- starts awww/swww itself
     hl.exec_cmd("nm-applet")
     hl.exec_cmd("dunst")
     hl.exec_cmd("hypridle")

@@ -17,30 +17,38 @@ One script installs and configures everything from a minimal TTY Arch install.
 | Session manager | wlogout                      |
 | Login screen    | SDDM (retro-warm theme)      |
 | Boot splash     | Plymouth (retro-warm theme)  |
-| Auto-theming    | matugen + swww               |
+| Auto-theming    | matugen + awww               |
 | Lock screen     | hyprlock                     |
-
-## Prerequisites
-
-A minimal Arch Linux install with:
-- A user account with sudo
-- Internet connection
-- `git` installed (`sudo pacman -S git`)
 
 ## Installation
 
+**New machine, from the Arch ISO** (erases the disk you choose):
+
 ```bash
-git clone https://github.com/abdullahhassanjalil/hyprland-dotfiles
-cd hyprland-dotfiles
-bash install.sh
+curl -L -o archpad-install.sh https://raw.githubusercontent.com/abdullahhassanjalil/archpad/master/archpad-install.sh
+bash archpad-install.sh
 ```
 
-The installer will ask you:
-- Keyboard layout (e.g. `gb`, `us`, `de`)
-- Monitor resolution (leave blank for auto-detect)
-- Monitor scale (e.g. `1`, `1.25` for HiDPI)
-- Timezone
-- Git name/email (optional)
+**Arch already installed:**
+
+```bash
+git clone https://github.com/abdullahhassanjalil/archpad
+cd archpad && bash install.sh
+```
+
+**Machine already set up, just update the configs:**
+
+```bash
+git pull && bash desktop-setup.sh --deploy-only
+```
+
+Anything replaced is backed up to `~/.config-backup-<date>` first.
+
+## Several machines
+
+Monitors and bars live in `dotfiles/hosts/<hostname>/` and win over the shared
+copy. A hostname with no folder gets one bar on every screen and auto-detected
+monitors. `bash setup-dotifles.sh` saves the current machine into its own folder.
 
 ## Auto-theming
 
@@ -112,5 +120,5 @@ dotfiles/
 
 - Log out and back in after install for group changes to take effect
 - Add your wallpapers to `~/Pictures/Wallpapers/`
-- For multi-monitor setups, edit `~/.config/hypr/hyprland.lua`
-- Full install log at `~/hyprland-install.log`
+- For multi-monitor setups, edit `~/.config/hypr/host.lua`
+- Full install log at `~/archpad-desktop.log`

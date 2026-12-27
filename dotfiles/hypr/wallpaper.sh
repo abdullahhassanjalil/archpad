@@ -1,114 +1,128 @@
 #!/usr/bin/env bash
 # ============================================================
 #  ~/.config/hypr/wallpaper.sh
-#  Usage:
-#    wallpaper.sh ~/Pictures/Wallpapers/main.png
-#    wallpaper.sh --pick    (rofi picker)
-#    wallpaper.sh --random  (random from wallpaper dir)
+#
+#    wallpaper.sh <image>     set wallpaper and re-theme everything
+#    wallpaper.sh --pick      choose with rofi
+#    wallpaper.sh --random    random image from the wallpaper folder
+#    wallpaper.sh --restore   login: show the last wallpaper only
+#                             (colours are already on disk)
+#    wallpaper.sh --refresh   re-theme from the current wallpaper
+#
+#  Works on any machine: uses awww or swww, whichever is installed.
+#  Colours come from the templates in ~/.config/matugen.
 # ============================================================
+set -uo pipefail
+shopt -s nullglob
 
 WALLPAPER_DIR="$HOME/Pictures/Wallpapers"
-LAST_WALL="$HOME/.cache/current_wallpaper"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+LAST_WALL="$CACHE/current_wallpaper"
+COLORS="$HOME/.config/waybar/colors.css"
 
-# ── Argument handling ─────────────────────────────────────────
+warn() { echo "Warning: $*" >&2; }
+die()  { echo "Error: $*" >&2; exit 1; }
 
-case "$1" in
+list_wallpapers() {
+    local f
+    for f in "$WALLPAPER_DIR"/*.{png,jpg,jpeg,webp,PNG,JPG,JPEG,WEBP}; do
+        printf '%s\n' "${f##*/}"
+    done
+}
+
+# ── What are we doing? ────────────────────────────────────────
+MODE=full
+case "${1:-}" in
     --pick)
-        cd "$WALLPAPER_DIR" || exit 1
-        IFS=$'\n'
-        WALLPAPER=$(for f in $(ls -t *.png *.jpg *.jpeg *.webp 2>/dev/null); do
-            echo -en "$f\0icon\x1f$WALLPAPER_DIR/$f\n"
-        done | rofi -dmenu -show-icons -p "Wallpaper" -i)
-        unset IFS
-        [[ -z "$WALLPAPER" ]] && exit 0
-        WALLPAPER="$WALLPAPER_DIR/$WALLPAPER"
+        choice=$(list_wallpapers | while IFS= read -r f; do
+            printf '%s\0icon\x1f%s\n' "$f" "$WALLPAPER_DIR/$f"
+        done | rofi -dmenu -show-icons -p "Wallpaper" -i) || exit 0
+        [[ -n "$choice" ]] || exit 0
+        WALLPAPER="$WALLPAPER_DIR/$choice"
         ;;
     --random)
-        WALLPAPER=$(find "$WALLPAPER_DIR" \
-            -type f \( -iname "*.jpg" -o -iname "*.jpeg" \
-                    -o -iname "*.png" -o -iname "*.webp" \) \
-            | shuf -n 1)
+        choice=$(list_wallpapers | shuf -n 1)
+        [[ -n "$choice" ]] || die "no images in $WALLPAPER_DIR"
+        WALLPAPER="$WALLPAPER_DIR/$choice"
         ;;
-    "")
-        [[ -f "$LAST_WALL" ]] && WALLPAPER=$(cat "$LAST_WALL") || {
-            echo "No wallpaper specified."
-            exit 1
-        }
+    --restore|--refresh|"")
+        [[ "${1:-}" == --refresh ]] || MODE=restore
+        [[ -f "$LAST_WALL" ]] || die "no saved wallpaper yet — run with --pick"
+        WALLPAPER=$(<"$LAST_WALL")
         ;;
-    *)
-        WALLPAPER="$1"
-        ;;
+    -*) die "unknown option $1" ;;
+    *)  WALLPAPER=$(realpath -- "$1") ;;
 esac
+[[ -f "$WALLPAPER" ]] || die "$WALLPAPER not found"
 
-[[ ! -f "$WALLPAPER" ]] && echo "Error: $WALLPAPER not found" && exit 1
+# Nothing generated yet (fresh install)? Then a restore has to theme too.
+[[ -s "$COLORS" ]] || MODE=full
 
-echo "Applying wallpaper: $WALLPAPER"
-mkdir -p "$(dirname "$LAST_WALL")"
-echo "$WALLPAPER" > "$LAST_WALL"
+# One run at a time, so two quick SUPER+W presses can't interleave.
+mkdir -p "$CACHE"
+exec 9>"$CACHE/wallpaper.lock"
+flock 9
 
-# ── Ensure swww daemon is running ─────────────────────────────
-
-if ! pgrep -x swww-daemon > /dev/null 2>&1; then
-    swww-daemon --no-cache &
-    sleep 1
+# ── Wallpaper ─────────────────────────────────────────────────
+if   command -v awww >/dev/null; then WWW=awww
+elif command -v swww >/dev/null; then WWW=swww
+else WWW=""; warn "neither awww nor swww is installed — theming only"
 fi
 
-# ── Set wallpaper via swww directly ──────────────────────────
-swww img "$WALLPAPER"     --transition-type  grow     --transition-pos   center     --transition-duration 1.5     --transition-fps   60
+if [[ -n "$WWW" && -n "${WAYLAND_DISPLAY:-}" ]]; then
+    if ! "$WWW" query >/dev/null 2>&1; then
+        setsid "$WWW-daemon" >/dev/null 2>&1 9>&- &
+        for _ in {1..50}; do
+            "$WWW" query >/dev/null 2>&1 && break
+            sleep 0.1
+        done
+    fi
+    if [[ "$MODE" == restore ]]; then
+        transition=(--transition-type none)
+    else
+        transition=(--transition-type grow --transition-pos center
+                    --transition-duration 1.5 --transition-fps 60)
+    fi
+    "$WWW" img "$WALLPAPER" "${transition[@]}" || warn "$WWW could not set the wallpaper"
+fi
 
-# ── Run matugen for colour extraction only (no wallpaper) ────
-matugen image "$WALLPAPER" --mode dark --source-color-index 0
+# ── GTK settings ──────────────────────────────────────────────
+# Also on restore, so a fresh install gets them at first login.
+gtk_theme=Adwaita-dark
+[[ -d /usr/share/themes/adw-gtk3-dark ]] && gtk_theme=adw-gtk3-dark
+gsettings set org.gnome.desktop.interface color-scheme prefer-dark  2>/dev/null
+gsettings set org.gnome.desktop.interface gtk-theme    "$gtk_theme" 2>/dev/null
 
-# ── Patch dunst colours ───────────────────────────────────────
+[[ "$MODE" == restore ]] && exit 0
 
-if [[ -f ~/.config/waybar/colors.css ]]; then
-    PRIMARY=$(grep "@define-color primary " ~/.config/waybar/colors.css | grep -o '#[0-9a-fA-F]*' | head -1)
-    BG=$(grep "@define-color background " ~/.config/waybar/colors.css | grep -o '#[0-9a-fA-F]*' | head -1)
-    FG=$(grep "@define-color on_background " ~/.config/waybar/colors.css | grep -o '#[0-9a-fA-F]*' | head -1)
-    ERR=$(grep "@define-color error " ~/.config/waybar/colors.css | grep -o '#[0-9a-fA-F]*' | head -1)
+# ── Colours ───────────────────────────────────────────────────
+# Waybar, Kitty, GTK, Rofi, Hyprland, Neovim, dunst, hyprlock, wlogout, SDDM
+matugen image "$WALLPAPER" --mode dark --source-color-index 0 9>&- \
+    || die "matugen failed — colours left as they were"
+printf '%s\n' "$WALLPAPER" > "$LAST_WALL"
 
-    if [[ -n "$PRIMARY" && -n "$BG" ]]; then
-        sed -i "s/background *= *\"#[0-9a-fA-F]*\"/background = \"$BG\"/g"    ~/.config/dunst/dunstrc
-        sed -i "s/foreground *= *\"#[0-9a-fA-F]*\"/foreground = \"$FG\"/g"    ~/.config/dunst/dunstrc
-        sed -i "/urgency_normal/,/^\[/ s/frame_color *= *\"#[0-9a-fA-F]*\"/frame_color = \"$PRIMARY\"/" ~/.config/dunst/dunstrc
-        sed -i "/urgency_critical/,/^\[/ s/background *= *\"#[0-9a-fA-F]*\"/background = \"${ERR:-#a82010}\"/" ~/.config/dunst/dunstrc
-        pkill dunst || true
-        dunst &
-        disown
+# The file picker is a long-running service that reads its CSS once.
+systemctl --user try-restart xdg-desktop-portal-gtk.service 2>/dev/null
+
+# ── Login screen and boot menu ────────────────────────────────
+get_colour() {
+    sed -n "s/^@define-color $1 *#\([0-9a-fA-F]\{6\}\);.*/\1/p" "$COLORS" | head -1
+}
+
+# SDDM and Limine can't be relied on to read webp, so hand them a png.
+BOOT_IMAGE="$WALLPAPER"
+if [[ "${WALLPAPER,,}" == *.webp ]]; then
+    if command -v magick >/dev/null && magick "$WALLPAPER" "$CACHE/wallpaper-boot.png"; then
+        BOOT_IMAGE="$CACHE/wallpaper-boot.png"
+    else
+        warn "could not convert webp for SDDM and Limine"
     fi
 fi
 
-# ── Reload GTK (Thunar picks this up) ────────────────────────
+# -n: never stop to ask for a password; say what is wrong instead.
+sudo -n /usr/local/bin/sddm-set-wallpaper "$BOOT_IMAGE" \
+    || warn "SDDM not updated (is /etc/sudoers.d/sddm-wallpaper in place?)"
+sudo -n /usr/local/bin/limine-set-theme "$BOOT_IMAGE" "$(get_colour primary)" "$(get_colour outline)" \
+    || warn "Limine not updated (is /etc/sudoers.d/limine-theme in place?)"
 
-gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark' 2>/dev/null
-sleep 0.3
-gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita'      2>/dev/null
-
-# Kill Thunar so it reloads with new theme on next open
-pkill thunar 2>/dev/null || true
-
-# ── Sync wallpaper to SDDM ───────────────────────────────────
-sudo /usr/local/bin/sddm-set-wallpaper "$WALLPAPER" 2>/dev/null || true
-
-# ── Sync theme to Limine bootloader ──────────────────────────
-if [[ -f ~/.config/waybar/colors.css ]]; then
-    PRIMARY=$(grep "@define-color primary " ~/.config/waybar/colors.css | grep -o '#[0-9a-fA-F]*' | head -1 | sed 's/#//')
-    SECONDARY=$(grep "@define-color outline " ~/.config/waybar/colors.css | grep -o '#[0-9a-fA-F]*' | head -1 | sed 's/#//')
-    if [[ -n "$PRIMARY" ]]; then
-        sudo /usr/local/bin/limine-set-theme "$WALLPAPER" "$PRIMARY" "$SECONDARY" 2>/dev/null || true
-    fi
-fi
-
-# ── Update fastfetch logo colours ────────────────────────────
-if [[ -f ~/.config/waybar/colors.css ]]; then
-    C1=$(grep "@define-color tertiary " ~/.config/waybar/colors.css | grep -o '#[0-9a-fA-F]*' | head -1)
-    C2=$(grep "@define-color primary " ~/.config/waybar/colors.css | grep -o '#[0-9a-fA-F]*' | head -1)
-    if [[ -n "$C1" && -n "$C2" ]]; then
-        # Convert hex to RGB for fastfetch
-        R1=$((16#${C1:1:2})); G1=$((16#${C1:3:2})); B1=$((16#${C1:5:2}))
-        R2=$((16#${C2:1:2})); G2=$((16#${C2:3:2})); B2=$((16#${C2:5:2}))
-        sed -i "s/^fastfetch .*/fastfetch --logo-color-1 "38;2;${R1};${G1};${B1}" --logo-color-2 "38;2;${R2};${G2};${B2}"/" ~/.zshrc
-    fi
-fi
-
-echo "Done — theme applied from: $(basename "$WALLPAPER")"
+echo "Done — theme applied from: ${WALLPAPER##*/}"

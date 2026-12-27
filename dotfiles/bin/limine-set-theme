@@ -1,0 +1,25 @@
+#!/bin/bash
+# Installed to /usr/local/bin; run through sudo by wallpaper.sh.
+# Finds limine.conf itself: /boot/limine on the ThinkPad,
+# /boot/efi/limine on machines set up by archpad-install.sh.
+set -eu
+IMG="${1:?usage: limine-set-theme <image> <branding rrggbb> <help rrggbb>}"
+BRAND="${2:-}"; HELP="${3:-}"
+
+[[ $(file -Lb --mime-type -- "$IMG") == image/* ]] || { echo "not an image: $IMG" >&2; exit 1; }
+
+for DIR in /boot/limine /boot/efi/limine /efi/limine; do
+    [[ -f "$DIR/limine.conf" ]] && break
+    DIR=""
+done
+[[ -n "$DIR" ]] || { echo "limine.conf not found" >&2; exit 1; }
+
+# Skip the write to the boot partition when nothing changed.
+cmp -s -- "$IMG" "$DIR/wallpaper.png" || cp -- "$IMG" "$DIR/wallpaper.png"
+
+set_colour() {
+    [[ "$2" =~ ^[0-9a-fA-F]{6}$ ]] || return 0
+    grep -q "^$1: $2\$" "$DIR/limine.conf" || sed -i "s/^$1:.*/$1: $2/" "$DIR/limine.conf"
+}
+set_colour interface_branding_color "$BRAND"
+set_colour interface_help_color "$HELP"

@@ -1,0 +1,38 @@
+# Powerlevel10k instant prompt: keep at the top.
+typeset -g POWERLEVEL9K_INSTANT_PROMPT=quiet
+if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+    source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+# source a file only if it is installed
+_src() { [[ -r "$1" ]] && source "$1"; }
+
+export ZSH=/usr/share/oh-my-zsh
+export ZSH_CACHE_DIR="$HOME/.cache/oh-my-zsh"
+mkdir -p "$ZSH_CACHE_DIR"
+DISABLE_AUTO_UPDATE=true
+ZSH_THEME=""
+plugins=(git)
+_src "$ZSH/oh-my-zsh.sh"
+
+_src /usr/share/zsh-theme-powerlevel10k/powerlevel10k.zsh-theme
+_src "$HOME/.p10k.zsh"
+_src /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+
+export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+export EDITOR=nvim
+
+if command -v eza >/dev/null; then
+    alias ls='eza --icons'
+    alias ll='eza -la --icons'
+fi
+alias vim='nvim'
+alias vi='nvim'
+alias update='yay -Syu'
+alias snapshot='sudo snapper -c root create --description'
+alias snapshots='sudo snapper -c root list'
+
+command -v fastfetch >/dev/null && fastfetch
+
+# Must be loaded last.
+_src /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
